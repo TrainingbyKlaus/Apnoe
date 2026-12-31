@@ -45,9 +45,11 @@ $('time').textContent=fmt(s);$('phase').textContent=!started?'Bereit':h?'Luft an
 $('ring').style.setProperty('--c',h?'var(--hold)':'var(--breathe)');$('ring').style.setProperty('--p',100-left/(d*10));
 $('round').textContent=`Durchgang ${r+1} von 8`;
 $('dots').innerHTML=rest.map((_,n)=>`<span class="${n<r?'done':n==r?'now':''}">${fmt(rest[n])}</span>`).join('')}
-function history(){const l=log.filter(e=>e.s==stage).slice(-5).reverse();$('log').innerHTML=l.length?l.map(e=>`<li>Geschafft am ${e.d}</li>`).join(''):'<li>Diese Stufe hast du noch nicht abgeschlossen.</li>'}
+const count=n=>log.filter(e=>e.s==n).length;
+function auto(){stage=0;for(let n=0;n<4;n++)if(count(n)>=3)stage=n+1}
+function history(){const l=log.filter(e=>e.s==stage).slice(-5).reverse();$('log').innerHTML=`<li>Stufe ${stage+1}: ${Math.min(count(stage),3)} von 3 geschafft</li>`+l.length?l.map(e=>`<li>Geschafft am ${e.d}</li>`).join(''):'<li>Diese Stufe hast du noch nicht abgeschlossen.</li>'}
 function tick(){if(!run)return;left=end-Date.now();
-while(left<=0){i++;if(i>=steps.length){log.push({s:stage,d:new Date().toLocaleDateString('de-AT')});try{localStorage.setItem('apnoe-log',JSON.stringify(log))}catch(e){}beep(880,.8);reset();history();$('phase').textContent='Geschafft';return}
+while(left<=0){i++;if(i>=steps.length){log.push({s:stage,d:new Date().toLocaleDateString('de-AT'),t:Date.now()});try{localStorage.setItem('apnoe-log',JSON.stringify(log))}catch(e){}beep(880,.8);if(stage<4&&count(stage)>=3)stage++;reset();history();$('phase').textContent='Geschafft';return}
 end+=steps[i][0]*1000;left=end-Date.now();beep(steps[i][1]?440:880,.6)}
 const s=Math.ceil(left/1000);if(s<=3&&s!==last)beep(660);last=s;draw()}
 $('go').onclick=()=>{if(run){left=end-Date.now();run=false;wake(false);$('go').textContent='Weiter';return}
@@ -56,6 +58,6 @@ $('stop').onclick=reset;
 for(let n=0;n<5;n++){const b=document.createElement('button');b.textContent=n+1;b.setAttribute('aria-label','Stufe '+(n+1));b.onclick=()=>{if(started&&stage!=n){$('info').textContent='Zum Wechseln der Stufe zuerst abbrechen.';return}stage=n;reset();history()};$('stages').append(b)}
 $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(log,null,1)],{type:'application/json'}));a.download='apnoe-daten.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
 $('load').onclick=()=>$('file').click();
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text()).filter(x=>x&&Number.isInteger(x.s)&&/^[\d. ]+$/.test(x.d));const k=new Set(log.map(x=>x.s+x.d));d.forEach(x=>{if(!k.has(x.s+x.d))log.push({s:x.s,d:x.d})});localStorage.setItem('apnoe-log',JSON.stringify(log));history();$('msg').textContent='Daten geladen.'}catch(x){$('msg').textContent='Diese Datei konnte nicht geladen werden.'}e.target.value=''};
-reset();history();setInterval(tick,200);
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text()).filter(x=>x&&Number.isInteger(x.s)&&/^[\d. ]+$/.test(x.d));const key=x=>x.t||x.s+x.d,k=new Set(log.map(key));d.forEach(x=>{if(!k.has(key(x)))log.push({s:x.s,d:x.d,t:x.t})});localStorage.setItem('apnoe-log',JSON.stringify(log));if(!started){auto();reset()}history();$('msg').textContent='Daten geladen.'}catch(x){$('msg').textContent='Diese Datei konnte nicht geladen werden.'}e.target.value=''};
+auto();reset();history();setInterval(tick,200);
 </script></body></html>
