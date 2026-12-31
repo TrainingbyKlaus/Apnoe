@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apnoe-Tabelle</title>
+<meta name="claude:search" content="Apnoe-Timer mit fünf Stufen einer CO2-Toleranztabelle. Acht Durchgänge aus Atempause und Luftanhalten laufen mit Signaltönen ab, erledigte Einheiten werden mit Datum gespeichert.">
+<style>
+:root{color-scheme:light;--bg:#eaf4f5;--fg:#0b2b36;--card:#fff;--mute:#557780;--breathe:#0e7c86;--hold:#163a8a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#06181f;--fg:#dff2f4;--card:#0d2731;--mute:#8fb0b8;--breathe:#45c4cc;--hold:#8ea8ff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#06181f;--fg:#dff2f4;--card:#0d2731;--mute:#8fb0b8;--breathe:#45c4cc;--hold:#8ea8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:16px;text-align:center}h1{font-size:1.3rem;margin:4px 0 12px}
+button{font:inherit;border:0;border-radius:10px;padding:12px;background:var(--card);color:var(--fg)}
+.row{display:flex;gap:8px}.row button{flex:1}
+button[aria-pressed=true],#go{background:var(--fg);color:var(--bg)}
+#ring{--c:var(--breathe);--p:0;width:min(72vw,280px);aspect-ratio:1;border-radius:50%;margin:20px auto;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--card) 0);display:grid;place-items:center}
+#ring div{width:88%;height:88%;border-radius:50%;background:var(--bg);display:grid;place-content:center}
+#time{font-size:4rem;font-weight:200;font-variant-numeric:tabular-nums;line-height:1.1}
+#phase{color:var(--c);font-weight:600}
+#dots{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:14px 0;font-size:.75rem;color:var(--mute)}
+#dots span{padding-top:6px;border-top:4px solid var(--card)}#dots .done{border-color:var(--breathe)}#dots .now{border-color:var(--fg);color:var(--fg)}
+p,ul{color:var(--mute);font-size:.9rem}ul{list-style:none;padding:0}
+</style></head><body><main>
+<h1>Apnoe-Tabelle</h1>
+<div class="row" id="stages"></div>
+<p id="info"></p>
+<div id="ring"><div><span id="phase">Bereit</span><span id="time">2:00</span><span id="round">Durchgang 1 von 8</span></div></div>
+<div class="row"><button id="go">Starten</button><button id="stop">Abbrechen</button></div>
+<div id="dots"></div>
+<p>Nur trocken im Sitzen oder Liegen. Nie im oder am Wasser ohne Sicherungspartner, nie am Steuer. Bei Schwindel oder Unwohlsein sofort atmen und abbrechen.</p>
+<ul id="log"></ul>
+<div class="row"><button id="save">In Datei sichern</button><button id="load">Datei laden</button></div>
+<input type="file" id="file" accept=".json,application/json" hidden><p id="msg" role="status"></p>
+</main><script>
+const rest=[120,105,90,75,60,45,30,15],$=id=>document.getElementById(id);
+let stage=0,steps,i=0,left=0,end=0,run=false,started=false,ac,lock,last,log=[];
+try{log=JSON.parse(localStorage.getItem('apnoe-log'))||[]}catch(e){}
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function beep(f,d=.15){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+async function wake(on){try{if(on)lock=await navigator.wakeLock.request('screen');else if(lock){await lock.release();lock=null}}catch(e){}}
+function reset(){run=started=false;wake(false);const h=60+stage*10;steps=rest.flatMap(r=>[[r,0],[h,1]]);i=0;left=steps[0][0]*1000;$('go').textContent='Starten';
+$('info').textContent=`Luft anhalten ${fmt(h)}, gesamt ${fmt(540+8*h)}`;
+[...$('stages').children].forEach((b,n)=>b.setAttribute('aria-pressed',n==stage));draw()}
+function draw(){const[d,h]=steps[i],s=Math.ceil(left/1000),r=Math.floor(i/2);
+$('time').textContent=fmt(s);$('phase').textContent=!started?'Bereit':h?'Luft anhalten':'Atmen';
+$('ring').style.setProperty('--c',h?'var(--hold)':'var(--breathe)');$('ring').style.setProperty('--p',100-left/(d*10));
+$('round').textContent=`Durchgang ${r+1} von 8`;
+$('dots').innerHTML=rest.map((_,n)=>`<span class="${n<r?'done':n==r?'now':''}">${fmt(rest[n])}</span>`).join('')}
+function history(){const l=log.filter(e=>e.s==stage).slice(-5).reverse();$('log').innerHTML=l.length?l.map(e=>`<li>Geschafft am ${e.d}</li>`).join(''):'<li>Diese Stufe hast du noch nicht abgeschlossen.</li>'}
+function tick(){if(!run)return;left=end-Date.now();
+while(left<=0){i++;if(i>=steps.length){log.push({s:stage,d:new Date().toLocaleDateString('de-AT')});try{localStorage.setItem('apnoe-log',JSON.stringify(log))}catch(e){}beep(880,.8);reset();history();$('phase').textContent='Geschafft';return}
+end+=steps[i][0]*1000;left=end-Date.now();beep(steps[i][1]?440:880,.6)}
+const s=Math.ceil(left/1000);if(s<=3&&s!==last)beep(660);last=s;draw()}
+$('go').onclick=()=>{if(run){left=end-Date.now();run=false;wake(false);$('go').textContent='Weiter';return}
+ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();run=started=true;end=Date.now()+left;wake(true);$('go').textContent='Pause';draw()};
+$('stop').onclick=reset;
+for(let n=0;n<5;n++){const b=document.createElement('button');b.textContent=n+1;b.setAttribute('aria-label','Stufe '+(n+1));b.onclick=()=>{if(started&&stage!=n){$('info').textContent='Zum Wechseln der Stufe zuerst abbrechen.';return}stage=n;reset();history()};$('stages').append(b)}
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(log,null,1)],{type:'application/json'}));a.download='apnoe-daten.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text()).filter(x=>x&&Number.isInteger(x.s)&&/^[\d. ]+$/.test(x.d));const k=new Set(log.map(x=>x.s+x.d));d.forEach(x=>{if(!k.has(x.s+x.d))log.push({s:x.s,d:x.d})});localStorage.setItem('apnoe-log',JSON.stringify(log));history();$('msg').textContent='Daten geladen.'}catch(x){$('msg').textContent='Diese Datei konnte nicht geladen werden.'}e.target.value=''};
+reset();history();setInterval(tick,200);
+</script></body></html>
