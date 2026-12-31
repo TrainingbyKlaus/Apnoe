@@ -47,7 +47,7 @@ $('round').textContent=`Durchgang ${r+1} von 8`;
 $('dots').innerHTML=rest.map((_,n)=>`<span class="${n<r?'done':n==r?'now':''}">${fmt(rest[n])}</span>`).join('')}
 const count=n=>log.filter(e=>e.s==n).length;
 function auto(){stage=0;for(let n=0;n<4;n++)if(count(n)>=3)stage=n+1}
-function history(){const l=log.filter(e=>e.s==stage).slice(-5).reverse();$('log').innerHTML=`<li>Stufe ${stage+1}: ${Math.min(count(stage),3)} von 3 geschafft</li>`+l.length?l.map(e=>`<li>Geschafft am ${e.d}</li>`).join(''):'<li>Diese Stufe hast du noch nicht abgeschlossen.</li>'}
+function history(){const l=log.filter(e=>e.s==stage).slice(-5).reverse();$('log').innerHTML=`<li>Stufe ${stage+1}: ${Math.min(count(stage),3)} von 3 geschafft</li>`+(l.length?l.map(e=>`<li>Geschafft am ${e.d}</li>`).join(''):'<li>Diese Stufe hast du noch nicht abgeschlossen.</li>')}
 function tick(){if(!run)return;left=end-Date.now();
 while(left<=0){i++;if(i>=steps.length){log.push({s:stage,d:new Date().toLocaleDateString('de-AT'),t:Date.now()});try{localStorage.setItem('apnoe-log',JSON.stringify(log))}catch(e){}beep(880,.8);if(stage<4&&count(stage)>=3)stage++;reset();history();$('phase').textContent='Geschafft';return}
 end+=steps[i][0]*1000;left=end-Date.now();beep(steps[i][1]?440:880,.6)}
